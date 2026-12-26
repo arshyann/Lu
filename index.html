@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="description" content="IRONWRECK — Open-world 3D multiplayer car combat arena powered by Three.js and PeerJS WebRTC." />
+  <meta name="theme-color" content="#0b0d10" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>IRONWRECK — 3D Multiplayer Car Combat</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%230b0d10'/%3E%3Cpath d='M12 42l8-16h24l8 16z' fill='%23f59e0b'/%3E%3Crect x='16' y='40' width='32' height='10' rx='2' fill='%23e5e7eb'/%3E%3Ccircle cx='21' cy='50' r='6' fill='%23111'/%3E%3Ccircle cx='43' cy='50' r='6' fill='%23111'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,500;0,600;0,700;1,700&family=JetBrains+Mono:wght@500;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Live 3D World Canvas -->
+  <canvas id="game-canvas" aria-label="IRONWRECK 3D Arena"></canvas>
+
+  <!-- Damage / Low-Health Screen Vignette -->
+  <div id="damage-vignette" aria-hidden="true"></div>
+  <div id="boost-lines" aria-hidden="true"></div>
+
+  <!-- Loading Overlay -->
+  <div id="loading-screen" class="overlay-screen active">
+    <div class="loader-box">
+      <div class="brand-mark">IRON<span>WRECK</span></div>
+      <div class="loader-sub">INITIALIZING COMBAT ARENA</div>
+      <div class="loader-track"><div id="loader-fill"></div></div>
+      <div id="loader-status">Synthesizing metallic textures &amp; physics…</div>
+    </div>
+  </div>
+
+  <!-- Rotate Device Prompt (Mobile Portrait) -->
+  <div id="rotate-prompt" aria-hidden="true">
+    <div class="rotate-card">
+      <div class="rotate-icon">↻</div>
+      <div class="rotate-title">LANDSCAPE RECOMMENDED</div>
+      <p>Rotate your device horizontally for full arena visibility and dual-thumb controls.</p>
+      <button id="btn-force-landscape" class="btn btn-primary btn-sm">ENTER FULLSCREEN LANDSCAPE</button>
+    </div>
+  </div>
+
+  <!-- MAIN MENU -->
+  <div id="screen-main-menu" class="overlay-screen menu-layer">
+    <div class="menu-top-bar">
+      <div class="server-badge">
+        <span class="status-dot online"></span>
+        <span>WEBRTC P2P READY</span>
+      </div>
+      <div class="menu-top-actions">
+        <button id="btn-menu-mute" class="icon-btn" title="Toggle Audio" aria-label="Toggle Audio">🔊</button>
+        <button id="btn-menu-fullscreen" class="icon-btn" title="Fullscreen" aria-label="Toggle Fullscreen">⛶</button>
+      </div>
+    </div>
+
+    <div class="main-menu-content">
+      <div class="hero-block">
+        <div class="hero-kicker">OPEN-WORLD VEHICLE COMBAT</div>
+        <h1 class="hero-title">IRON<span>WRECK</span></h1>
+        <div class="hero-sub">NO FINISH LINE. NO LAPS. ONLY STEEL, FIRE, AND SURVIVAL.</div>
+      </div>
+
+      <nav class="main-nav" aria-label="Main Menu">
+        <button id="btn-play" class="btn btn-primary btn-lg">
+          <span class="btn-icon">▶</span>
+          <span class="btn-text">PLAY ARENA</span>
+          <span class="btn-hint">Practice / Instant Drop</span>
+        </button>
+        <button id="btn-multiplayer" class="btn btn-amber btn-lg">
+          <span class="btn-icon">◈</span>
+          <span class="btn-text">MULTIPLAYER</span>
+          <span class="btn-hint">6-Digit OTP Room</span>
+        </button>
+        <div class="nav-row">
+          <button id="btn-garage" class="btn btn-steel">
+            <span class="btn-icon">⚙</span>
+            <span>GARAGE</span>
+          </button>
+          <button id="btn-settings" class="btn btn-steel">
+            <span class="btn-icon">☰</span>
+            <span>SETTINGS</span>
+          </button>
+          <button id="btn-howto" class="btn btn-steel">
+            <span class="btn-icon">?</span>
+            <span>HOW TO PLAY</span>
+          </button>
+        </div>
+      </nav>
+
+      <div class="menu-vehicle-chip" id="menu-vehicle-chip">
+        <div class="chip-label">EQUIPPED RIG</div>
+        <div class="chip-value" id="menu-vehicle-name">V8 INTERCEPTOR</div>
+        <div class="chip-meta" id="menu-vehicle-class">MUSCLE • 1000 HP</div>
+      </div>
+    </div>
+
+    <div class="menu-footer">
+      <span>WASD DRIVE · SPACE DRIFT · SHIFT BOOST · MOUSE AIM &amp; FIRE · E SPECIAL</span>
+      <span id="menu-fps-hint">60 FPS TARGET</span>
+    </div>
+  </div>
+
+  <!-- VEHICLE GARAGE -->
+  <div id="screen-garage" class="overlay-screen garage-layer">
+    <div class="screen-header">
+      <button id="btn-garage-back" class="btn btn-ghost btn-sm">← BACK</button>
+      <div class="screen-title">VEHICLE GARAGE</div>
+      <div class="callsign-wrap">
+        <label for="input-callsign">CALLSIGN</label>
+        <input id="input-callsign" type="text" maxlength="12" placeholder="PILOT" autocomplete="off" />
+      </div>
+    </div>
+
+    <div class="garage-layout">
+      <aside class="garage-list" id="garage-vehicle-list" aria-label="Vehicle Selection">
+        <!-- Populated dynamically from VEHICLES catalog -->
+      </aside>
+
+      <div class="garage-center-hint">
+        <span>DRAG TO ORBIT</span>
+      </div>
+
+      <aside class="garage-specs panel">
+        <div class="spec-header">
+          <div id="spec-class" class="spec-class">MUSCLE CLASS</div>
+          <h2 id="spec-name">V8 INTERCEPTOR</h2>
+          <p id="spec-desc">Balanced street brawler with heavy ramming bumper and overdrive boost.</p>
+        </div>
+
+        <div class="stat-bars">
+          <div class="stat-row">
+            <span class="stat-lbl">TOP SPEED</span>
+            <div class="stat-track"><div id="stat-speed" class="stat-fill"></div></div>
+            <span id="stat-speed-val" class="stat-num">155</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-lbl">ACCELERATION</span>
+            <div class="stat-track"><div id="stat-accel" class="stat-fill"></div></div>
+            <span id="stat-accel-val" class="stat-num">78</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-lbl">HANDLING</span>
+            <div class="stat-track"><div id="stat-handling" class="stat-fill"></div></div>
+            <span id="stat-handling-val" class="stat-num">75</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-lbl">ARMOR HP</span>
+            <div class="stat-track"><div id="stat-armor" class="stat-fill armor"></div></div>
+            <span id="stat-armor-val" class="stat-num">1000</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-lbl">WEIGHT</span>
+            <div class="stat-track"><div id="stat-weight" class="stat-fill weight"></div></div>
+            <span id="stat-weight-val" class="stat-num">1.8T</span>
+          </div>
+        </div>
+
+        <div class="special-box">
+          <div class="special-tag">SPECIAL ABILITY [E]</div>
+          <div id="spec-special-name" class="special-name">OVERDRIVE</div>
+          <div id="spec-special-desc" class="special-desc">+35% speed &amp; rapid fire for 4 seconds.</div>
+        </div>
+
+        <div class="paint-picker">
+          <div class="paint-lbl">METALLIC FINISH</div>
+          <div class="swatches" id="paint-swatches"></div>
+        </div>
+
+        <div class="garage-actions">
+          <button id="btn-garage-deploy" class="btn btn-primary btn-block">DEPLOY TO ARENA</button>
+          <button id="btn-garage-mp" class="btn btn-amber btn-block">TAKE TO MULTIPLAYER</button>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- MULTIPLAYER LOBBY (6-DIGIT OTP) -->
+  <div id="screen-lobby" class="overlay-screen modal-layer">
+    <div class="lobby-container panel">
+      <div class="modal-head">
+        <div>
+          <div class="modal-kicker">PEERJS WEBRTC MULTIPLAYER</div>
+          <h2>DIRECT COMBAT LOBBY</h2>
+        </div>
+        <button id="btn-lobby-back" class="btn btn-ghost btn-sm">← MENU</button>
+      </div>
+
+      <div class="lobby-mode-bar">
+        <span class="mode-lbl">ARENA MODE</span>
+        <div class="segmented" role="group" aria-label="Multiplayer Game Mode">
+          <button class="seg-btn active" data-mode="free">FREE COMBAT</button>
+          <button class="seg-btn" data-mode="survival">SURVIVAL</button>
+        </div>
+        <button id="btn-lobby-garage" class="btn btn-ghost btn-sm">CHANGE RIG: <strong id="lobby-rig-name">INTERCEPTOR</strong></button>
+      </div>
+
+      <div class="lobby-grid">
+        <!-- HOST CARD -->
+        <section class="lobby-card">
+          <div class="card-tag host">HOST</div>
+          <h3>CREATE ROOM</h3>
+          <p>Generate a 6-digit combat code and share it with your friend.</p>
+
+          <div id="host-idle-view">
+            <button id="btn-create-room" class="btn btn-amber btn-block">CREATE 6-DIGIT ROOM</button>
+          </div>
+
+          <div id="host-active-view" class="hidden">
+            <div class="otp-display" aria-label="Room Code">
+              <div class="otp-digits" id="host-otp-digits">
+                <span>-</span><span>-</span><span>-</span><span class="otp-sep"></span><span>-</span><span>-</span><span>-</span>
+              </div>
+              <button id="btn-copy-code" class="btn btn-steel btn-sm">COPY CODE</button>
+            </div>
+            <div class="radar-wait">
+              <span class="pulse-ring"></span>
+              <span id="host-status-text">Waiting for opponent to enter code…</span>
+            </div>
+            <button id="btn-cancel-host" class="btn btn-ghost btn-sm btn-block">CLOSE ROOM</button>
+          </div>
+        </section>
+
+        <!-- JOIN CARD -->
+        <section class="lobby-card">
+          <div class="card-tag join">JOIN</div>
+          <h3>ENTER ROOM CODE</h3>
+          <p>Type your friend's 6-digit OTP code to connect peer-to-peer.</p>
+
+          <div class="otp-input-group" id="join-otp-group" role="group" aria-label="Enter 6 digit room code">
+            <input type="text" inputmode="numeric" maxlength="1" class="otp-cell" data-idx="0" autocomplete="one-time-code" aria-label="Digit 1" />
+            <input type="text" inputmode="numeric" maxlength="1" class="otp-cell" data-idx="1" aria-label="Digit 2" />
+            <input type="text" inputmode="numeric" maxlength="1" class="otp-cell" data-idx="2" aria-label="Digit 3" />
+            <span class="otp-dash">–</span>
+            <input type="text" inputmode="numeric" maxlength="1" class="otp-cell" data-idx="3" aria-label="Digit 4" />
+            <input type="text" inputmode="numeric" maxlength="1" class="otp-cell" data-idx="4" aria-label="Digit 5" />
+            <input type="text" inputmode="numeric" maxlength="1" class="otp-cell" data-idx="5" aria-label="Digit 6" />
+          </div>
+
+          <button id="btn-join-room" class="btn btn-primary btn-block">CONNECT &amp; DEPLOY</button>
+          <div id="join-status-text" class="lobby-status"></div>
+        </section>
+      </div>
+
+      <div id="lobby-global-status" class="lobby-banner hidden"></div>
+
+      <div class="lobby-footnote">
+        Uses PeerJS cloud signaling with multi-region STUN ICE candidates. Some strict corporate/mobile carrier NATs require a TURN relay (see README.md).
+      </div>
+    </div>
+  </div>
+
+  <!-- IN-GAME HUD -->
+  <div id="hud" class="hidden" aria-hidden="false">
+    <!-- Top Status Strip -->
+    <div class="hud-top">
+      <div class="hud-fighter player-side">
+        <div class="fighter-meta">
+          <span id="hud-player-name" class="fighter-name">PILOT</span>
+          <span id="hud-player-score" class="fighter-score">0</span>
+        </div>
+        <div class="mini-bar"><div id="hud-top-player-hp" class="mini-fill hp"></div></div>
+      </div>
+
+      <div class="hud-center-status">
+        <div id="hud-mode-badge" class="mode-pill">PRACTICE</div>
+        <div id="hud-conn-pill" class="conn-pill hidden">
+          <span class="status-dot online" id="hud-conn-dot"></span>
+          <span id="hud-room-code">000000</span>
+          <span id="hud-ping">0ms</span>
+        </div>
+        <div id="hud-fps" class="fps-pill hidden">60 FPS</div>
+      </div>
+
+      <div class="hud-fighter opponent-side" id="hud-opponent-block">
+        <div class="fighter-meta">
+          <span id="hud-enemy-score" class="fighter-score">0</span>
+          <span id="hud-enemy-name" class="fighter-name">TARGET</span>
+        </div>
+        <div class="mini-bar enemy"><div id="hud-top-enemy-hp" class="mini-fill hp-enemy"></div></div>
+      </div>
+
+      <div class="hud-top-btns">
+        <button id="btn-hud-fullscreen" class="icon-btn sm" title="Fullscreen" aria-label="Fullscreen">⛶</button>
+        <button id="btn-hud-pause" class="icon-btn sm" title="Pause (ESC)" aria-label="Pause">❚❚</button>
+      </div>
+    </div>
+
+    <!-- Center Crosshair & Indicators -->
+    <div id="crosshair" aria-hidden="true">
+      <div class="ch-ring"></div>
+      <div class="ch-tick top"></div>
+      <div class="ch-tick right"></div>
+      <div class="ch-tick bottom"></div>
+      <div class="ch-tick left"></div>
+      <div class="ch-dot"></div>
+      <div id="hit-marker" class="hit-marker"></div>
+      <div id="damage-arc" class="damage-arc"></div>
+    </div>
+
+    <!-- Toast / Event Feed -->
+    <div id="hud-feed" class="hud-feed"></div>
+    <div id="hud-banner" class="hud-banner hidden"></div>
+    <div id="low-hp-warning" class="low-hp-warning hidden">⚠ CRITICAL HULL INTEGRITY</div>
+
+    <!-- Bottom Left: Radar + Speed -->
+    <div class="hud-bottom-left">
+      <div class="radar-wrap">
+        <canvas id="radar-canvas" width="132" height="132"></canvas>
+        <div class="radar-label">RADAR</div>
+      </div>
+      <div class="speed-box">
+        <div class="speed-num-row">
+          <span id="hud-speed">0</span>
+          <span class="speed-unit">KM/H</span>
+        </div>
+        <div class="speed-tags">
+          <span id="tag-gear" class="tag">N</span>
+          <span id="tag-drift" class="tag alert hidden">DRIFT</span>
+          <span id="tag-air" class="tag cyan hidden">AIR</span>
+          <span id="tag-boost" class="tag amber hidden">BOOST</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Right: Health, Shield, Boost, Weapons, Special -->
+    <div class="hud-bottom-right">
+      <div class="vitals-row">
+        <div class="hp-panel">
+          <div class="vital-top">
+            <span class="vital-lbl">HULL</span>
+            <span id="hud-shield-val" class="shield-num hidden">+0</span>
+            <span id="hud-hp-text" class="vital-num">1000 / 1000</span>
+          </div>
+          <div class="bar-track lg">
+            <div id="hud-hp-bar" class="bar-fill hp"></div>
+            <div id="hud-shield-bar" class="bar-fill shield" style="width:0%"></div>
+          </div>
+        </div>
+        <div class="boost-panel">
+          <div class="vital-top">
+            <span class="vital-lbl">NITRO</span>
+            <span id="hud-boost-pct" class="vital-num sm">100%</span>
+          </div>
+          <div class="bar-track">
+            <div id="hud-boost-bar" class="bar-fill boost"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="weapon-bar">
+        <button class="wep-slot active" data-weapon="mg" id="wep-mg" title="Machine Gun [1]">
+          <span class="wep-key">1</span>
+          <span class="wep-name">VULCAN</span>
+          <span class="wep-meta" id="wep-mg-meta">∞</span>
+          <div class="wep-cd" id="wep-mg-cd"></div>
+        </button>
+        <button class="wep-slot" data-weapon="rocket" id="wep-rocket" title="Rocket Launcher [2]">
+          <span class="wep-key">2</span>
+          <span class="wep-name">ROCKET</span>
+          <span class="wep-meta" id="wep-rocket-meta">6/6</span>
+          <div class="wep-cd" id="wep-rocket-cd"></div>
+        </button>
+        <button class="wep-slot" data-weapon="energy" id="wep-energy" title="Energy Cannon [3]">
+          <span class="wep-key">3</span>
+          <span class="wep-name">PLASMA</span>
+          <span class="wep-meta" id="wep-energy-meta">RDY</span>
+          <div class="wep-cd" id="wep-energy-cd"></div>
+        </button>
+        <button class="wep-slot" data-weapon="mine" id="wep-mine" title="Proximity Mine [4]">
+          <span class="wep-key">4</span>
+          <span class="wep-name">MINES</span>
+          <span class="wep-meta" id="wep-mine-meta">3/3</span>
+          <div class="wep-cd" id="wep-mine-cd"></div>
+        </button>
+        <button class="wep-slot special" id="wep-special" title="Special Ability [E]">
+          <span class="wep-key">E</span>
+          <span class="wep-name" id="hud-special-name">OVERDRIVE</span>
+          <span class="wep-meta" id="hud-special-meta">READY</span>
+          <div class="wep-cd" id="hud-special-cd"></div>
+        </button>
+      </div>
+      <div class="active-buffs" id="hud-buffs"></div>
+    </div>
+
+    <!-- Mobile Touch Controls -->
+    <div id="mobile-controls" class="hidden">
+      <div id="touch-aim-zone" aria-hidden="true"></div>
+      <div id="joystick-zone">
+        <div id="joystick-base">
+          <span class="joy-dir up" aria-hidden="true">▲</span>
+          <span class="joy-dir down" aria-hidden="true">▼</span>
+          <span class="joy-dir left" aria-hidden="true">◄</span>
+          <span class="joy-dir right" aria-hidden="true">►</span>
+          <div id="joystick-thumb"></div>
+        </div>
+      </div>
+
+      <div class="mobile-drive-cluster">
+        <button id="mbtn-drift" class="mbtn mbtn-sm" data-ctrl="drift">DRIFT</button>
+      </div>
+
+      <div class="mobile-combat-cluster">
+        <button id="mbtn-special" class="mbtn mbtn-spec" data-ctrl="special">SPEC</button>
+        <button id="mbtn-boost" class="mbtn mbtn-boost" data-ctrl="boost">BOOST</button>
+        <button id="mbtn-fire" class="mbtn mbtn-fire" data-ctrl="fire">FIRE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAUSE MODAL -->
+  <div id="screen-pause" class="overlay-screen modal-layer">
+    <div class="dialog panel sm">
+      <div class="modal-kicker">SIMULATION PAUSED</div>
+      <h2>PAUSE MENU</h2>
+      <div class="dialog-stack">
+        <button id="btn-pause-resume" class="btn btn-primary btn-block">RESUME COMBAT</button>
+        <button id="btn-pause-respawn" class="btn btn-steel btn-block">REPAIR / RESPAWN</button>
+        <button id="btn-pause-settings" class="btn btn-steel btn-block">SETTINGS</button>
+        <button id="btn-pause-controls" class="btn btn-steel btn-block">CONTROLS</button>
+        <button id="btn-pause-leave" class="btn btn-danger btn-block">LEAVE MATCH</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MATCH RESULT / DESTROYED MODAL -->
+  <div id="screen-result" class="overlay-screen modal-layer">
+    <div class="dialog panel md result-panel">
+      <div id="result-kicker" class="modal-kicker">COMBAT OVER</div>
+      <h2 id="result-title">VICTORY</h2>
+      <p id="result-subtitle">Enemy chassis eliminated.</p>
+      <div class="result-stats">
+        <div class="r-stat"><span class="r-lbl">DAMAGE</span><span id="res-damage" class="r-val">0</span></div>
+        <div class="r-stat"><span class="r-lbl">HITS</span><span id="res-hits" class="r-val">0</span></div>
+        <div class="r-stat"><span class="r-lbl">SCORE</span><span id="res-score" class="r-val">0 - 0</span></div>
+        <div class="r-stat"><span class="r-lbl">PICKUPS</span><span id="res-pickups" class="r-val">0</span></div>
+      </div>
+      <div class="dialog-row">
+        <button id="btn-result-rematch" class="btn btn-primary">REMATCH</button>
+        <button id="btn-result-garage" class="btn btn-steel">GARAGE</button>
+        <button id="btn-result-menu" class="btn btn-ghost">MENU</button>
+      </div>
+      <div id="rematch-wait-text" class="lobby-status"></div>
+    </div>
+  </div>
+
+  <!-- DISCONNECTED MODAL -->
+  <div id="screen-disconnect" class="overlay-screen modal-layer">
+    <div class="dialog panel sm">
+      <div class="modal-kicker danger">LINK LOST</div>
+      <h2>DISCONNECTED</h2>
+      <p id="disconnect-reason">Connection to opponent was interrupted.</p>
+      <div class="dialog-stack">
+        <button id="btn-dc-reconnect" class="btn btn-amber btn-block">ATTEMPT RECONNECT</button>
+        <button id="btn-dc-lobby" class="btn btn-steel btn-block">RETURN TO LOBBY</button>
+        <button id="btn-dc-menu" class="btn btn-ghost btn-block">MAIN MENU</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SETTINGS MODAL -->
+  <div id="screen-settings" class="overlay-screen modal-layer">
+    <div class="dialog panel md">
+      <div class="modal-head">
+        <div>
+          <div class="modal-kicker">SYSTEM CONFIG</div>
+          <h2>SETTINGS</h2>
+        </div>
+        <button id="btn-settings-close" class="btn btn-ghost btn-sm">✕ CLOSE</button>
+      </div>
+
+      <div class="settings-grid">
+        <div class="setting-item">
+          <label>GRAPHICS QUALITY</label>
+          <div class="segmented" id="set-graphics">
+            <button class="seg-btn" data-val="low">LOW</button>
+            <button class="seg-btn active" data-val="medium">MED</button>
+            <button class="seg-btn" data-val="high">HIGH</button>
+          </div>
+        </div>
+        <div class="setting-item">
+          <label>CONTROL LAYOUT</label>
+          <div class="segmented" id="set-controls">
+            <button class="seg-btn active" data-val="auto">AUTO</button>
+            <button class="seg-btn" data-val="desktop">DESKTOP</button>
+            <button class="seg-btn" data-val="mobile">TOUCH</button>
+          </div>
+        </div>
+        <div class="setting-item">
+          <label>SFX VOLUME <span id="val-sfx">80%</span></label>
+          <input type="range" id="set-sfx" min="0" max="100" value="80" />
+        </div>
+        <div class="setting-item">
+          <label>ENGINE VOLUME <span id="val-engine">65%</span></label>
+          <input type="range" id="set-engine" min="0" max="100" value="65" />
+        </div>
+        <div class="setting-item">
+          <label>MUSIC / AMBIENCE <span id="val-music">35%</span></label>
+          <input type="range" id="set-music" min="0" max="100" value="35" />
+        </div>
+        <div class="setting-item">
+          <label>CAMERA DISTANCE <span id="val-camdist">100%</span></label>
+          <input type="range" id="set-camdist" min="75" max="140" value="100" />
+        </div>
+        <div class="setting-item">
+          <label>AIM SENSITIVITY <span id="val-aimsens">100%</span></label>
+          <input type="range" id="set-aimsens" min="40" max="200" value="100" />
+        </div>
+        <div class="setting-item">
+          <label>STEERING SENSITIVITY <span id="val-steersens">100%</span></label>
+          <input type="range" id="set-steersens" min="50" max="180" value="100" />
+        </div>
+        <div class="setting-item toggle-row">
+          <label for="set-fps">SHOW FPS COUNTER</label>
+          <input type="checkbox" id="set-fps" class="toggle" />
+        </div>
+        <div class="setting-item toggle-row">
+          <label for="set-autofull">AUTO FULLSCREEN ON PLAY</label>
+          <input type="checkbox" id="set-autofull" class="toggle" checked />
+        </div>
+      </div>
+
+      <div class="dialog-row end">
+        <button id="btn-settings-reset" class="btn btn-ghost btn-sm">RESET DEFAULTS</button>
+        <button id="btn-settings-save" class="btn btn-primary btn-sm">DONE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HOW TO PLAY MODAL -->
+  <div id="screen-howto" class="overlay-screen modal-layer">
+    <div class="dialog panel md">
+      <div class="modal-head">
+        <div>
+          <div class="modal-kicker">COMBAT MANUAL</div>
+          <h2>HOW TO PLAY</h2>
+        </div>
+        <button id="btn-howto-close" class="btn btn-ghost btn-sm">✕ CLOSE</button>
+      </div>
+
+      <div class="howto-grid">
+        <div class="howto-section">
+          <h3>DESKTOP CONTROLS</h3>
+          <ul class="key-list">
+            <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Drive / Reverse / Steer</li>
+            <li><kbd>SPACE</kbd> Handbrake Drift (leaves tire marks!)</li>
+            <li><kbd>SHIFT</kbd> Nitro Boost</li>
+            <li><kbd>MOUSE</kbd> Aim Roof Turret</li>
+            <li><kbd>LMB</kbd> Fire Active Weapon</li>
+            <li><kbd>1</kbd>–<kbd>4</kbd> Switch Weapon / <kbd>R</kbd> Reload Rockets</li>
+            <li><kbd>E</kbd> Vehicle Special Ability</li>
+            <li><kbd>ESC</kbd> Pause Menu</li>
+          </ul>
+        </div>
+        <div class="howto-section">
+          <h3>WEAPONS &amp; POWER-UPS</h3>
+          <ul class="key-list">
+            <li><strong>VULCAN MG</strong> — Rapid kinetic rounds with sparks</li>
+            <li><strong>ROCKETS</strong> — High-splash explosive + smoke trail</li>
+            <li><strong>PLASMA</strong> — High-velocity charged energy orb</li>
+            <li><strong>MINES</strong> — Armed proximity traps on road</li>
+            <li><span class="dot-tag green"></span> Repair (+300 HP) · <span class="dot-tag cyan"></span> Shield (+350)</li>
+            <li><span class="dot-tag amber"></span> Speed Boost · <span class="dot-tag red"></span> Damage+ · Rapid Fire</li>
+          </ul>
+          <h3 class="mt">ONLINE 6-DIGIT MULTIPLAYER</h3>
+          <p class="howto-note">Click <strong>MULTIPLAYER → CREATE ROOM</strong> to get a 6-digit OTP code. Your friend enters those 6 digits on <strong>JOIN ROOM</strong> to fight directly via PeerJS WebRTC.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- External Libraries (with automatic fallback CDN) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js';document.head.appendChild(s);"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';document.head.appendChild(s);"></script>
+
+  <!-- Game Modules -->
+  <script src="textures.js"></script>
+  <script src="audio.js"></script>
+  <script src="vehicles.js"></script>
+  <script src="network.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
